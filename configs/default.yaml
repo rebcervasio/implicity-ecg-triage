@@ -1,0 +1,61 @@
+# Default configuration for the ECG triage pipeline.
+# Every hyperparameter lives here so runs are reproducible from a single file.
+
+signal:
+  target_fs: 250            # Hz (Icentia11k & MIT-BIH AFDB native rate)
+  window_seconds: 30.0      # AF is a rhythm; 30 s strips match ILR snippets
+  window_stride_seconds: 30.0
+  bandpass_low_hz: 0.5
+  bandpass_high_hz: 40.0
+  filter_order: 4
+  normalize: zscore
+  clip_sigma: 6.0
+
+data:
+  root: data
+  train_sources: [icentia11k]      # falls back to synthetic if not downloaded
+  ood_test_sources: [mitbih_afdb]  # held-out, different distribution
+  max_train_patients: 200          # cap for a laptop-friendly weekend run
+  max_records_per_source: null
+  use_synthetic_if_missing: true
+  synthetic_patients: 120
+  val_fraction: 0.2
+  seed: 1337
+
+detector:                   # Stage 1 — high-sensitivity screen
+  kind: resnet1d
+  base_channels: 32
+  n_blocks: 4
+  dropout: 0.2
+  lr: 0.001
+  weight_decay: 0.0001
+  epochs: 15
+  batch_size: 128
+  target_sensitivity: 0.99
+
+fp_reducer:                 # Stage 2 — false-positive reducer
+  kind: cnn_transformer
+  base_channels: 32
+  n_cnn_blocks: 3
+  d_model: 128
+  n_heads: 4
+  n_transformer_layers: 2
+  dropout: 0.2
+  lr: 0.0005
+  weight_decay: 0.0001
+  epochs: 20
+  batch_size: 128
+
+baseline:                   # classical HRV + gradient boosting reference
+  kind: hist_gbm
+  max_iter: 300
+  learning_rate: 0.05
+  max_depth: 6
+
+eval:
+  target_sensitivity: 0.99
+  n_bootstrap: 1000
+  bootstrap_ci: 0.95
+
+device: auto
+artifacts_dir: artifacts
